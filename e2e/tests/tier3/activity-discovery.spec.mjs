@@ -105,3 +105,13 @@ test('Filters, shared URLs, empty results and failed index retries work at 320px
   await expect(panel(page)).toHaveCount(0);
   await expect(page).not.toHaveURL(/activities=/);
 });
+
+test('Global search finds a runnable activity by its activity name', async ({ page }) => {
+  const activity = activities[0];
+  await page.goto(server.baseUrl + '/');
+  const search = page.getByRole('combobox', { name: '全站搜索' });
+  await search.fill(activity.title);
+  const option = page.getByRole('listbox').getByRole('option', { name: /课时/ }).filter({ hasText: activity.lesson.title }).first();
+  await expect(option).toBeVisible();
+  await expect(option).toContainText(activity.title);
+});

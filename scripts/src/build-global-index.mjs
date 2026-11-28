@@ -24,6 +24,42 @@ async function readActivityCatalog(moduleDir, lessons) {
   return titles;
 }
 
+// The portal fetches this index on demand for global search and resume cards.
+// Keep the published records to fields used by those flows, and bound question
+// explanations so one verbose explanation cannot inflate every visitor's first
+// search request. Module titles are resolved from modules.json in the browser.
+function compactLessonSummary(summary) {
+  return typeof summary === 'string' && summary.length > 96
+    ? summary.slice(0, 96).replace(/[，、。；：,;: ]+$/u, '') + '…'
+    : summary;
+}
+
+function compactQuestionSummary(summary) {
+  return typeof summary === 'string' && summary.length > 48
+    ? summary.slice(0, 48).replace(/[，、。；：,;: ]+$/u, '') + '…'
+    : summary;
+}
+
+function compactEntry(entry) {
+  const compact = {
+    id: entry.id,
+    slug: entry.slug,
+    title: entry.title,
+    type: entry.type,
+    moduleSlug: entry.moduleSlug,
+    summary: entry.type === 'question'
+      ? compactQuestionSummary(entry.summary)
+      : compactLessonSummary(entry.summary),
+  };
+  if (entry.type === 'lesson') {
+    if (Number.isFinite(entry.estimatedMinutes) && entry.estimatedMinutes > 0) {
+      compact.estimatedMinutes = entry.estimatedMinutes;
+    }
+    if (entry.activityTitle) compact.activityTitle = entry.activityTitle;
+  }
+  return compact;
+}
+
 async function main() {
   const argv = process.argv.slice(2);
   const pretty = hasFlag(argv, '--pretty');
@@ -69,7 +105,8 @@ async function main() {
     }
   }
 
-  const serialized = pretty ? JSON.stringify(globalIndex, null, 2) + '\n' : JSON.stringify(globalIndex);
+  const compactIndex = globalIndex.map(compactEntry);
+  const serialized = pretty ? JSON.stringify(compactIndex, null, 2) + '\n' : JSON.stringify(compactIndex);
   const bytes = Buffer.byteLength(serialized, 'utf-8');
 
   if (!dryRun) {

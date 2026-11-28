@@ -19,6 +19,12 @@ export function discoverPortalFixtures(portalDir = PORTAL_DIR) {
   const updates = readJson(join(dataDir, 'updates.json'));
   const portalSearchIndex = readJson(join(dataDir, 'portal-search-index.json'));
   const globalSearchIndex = readJson(join(dataDir, 'global-search-index.json'));
+  // The published portal index intentionally omits repeated module titles. Keep
+  // the fixture shape convenient for tests that use a module title as a query.
+  const moduleTitles = new Map(modules.map((module) => [module.slug, module.title]));
+  for (const item of globalSearchIndex) {
+    if (!item.moduleTitle) item.moduleTitle = moduleTitles.get(item.moduleSlug);
+  }
   const platformStats = readJson(join(dataDir, 'platform-stats.json'));
   const siteHealthReport = readJson(join(dataDir, 'site-health-report.json'));
   const capabilityMap = readJsonOptional(join(dataDir, 'capability-map.json'));

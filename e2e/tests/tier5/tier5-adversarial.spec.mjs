@@ -384,6 +384,7 @@ test.describe('Tier 5 — Adversarial Regression & Production Hardening', () => 
 
   test('T5.6: WeakPointDiagnostics shows human-readable course title (no raw mod-*-c-1) and WrongQuestionsPage supports SM-2 3x mastery, 移除, and 清空全部错题', async ({ page }) => {
     const guards = attachRuntimeGuards(page, { allowDocument404: true });
+    await page.clock.setFixedTime(new Date('2026-04-10T06:00:00Z'));
     const q1 = pyFx.questions.find((q) => q.type === 'single' && q.options?.length >= 2);
     const q2 = pyFx.questions.find((q) => q.id !== q1.id && q.type === 'single' && q.options?.length >= 2);
     expect(q1 && q2).toBeTruthy();
@@ -395,6 +396,9 @@ test.describe('Tier 5 — Adversarial Regression & Production Hardening', () => 
     await waitForAppReady(page);
     await clickOptionByKey(page, q1Wrong);
     await page.getByRole('button', { name: /提交本题/ }).click();
+
+    const wrongKey = 'osg:module-python-basic:wrongs';
+    const nextReview = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || '{}'), wrongKey);
 
     // Check WeakPointDiagnostics on HomePage resolves human-readable course title instead of mod-python-basic-c-1
     await page.goto(`${server.baseUrl}/module-python-basic/`);
@@ -415,6 +419,8 @@ test.describe('Tier 5 — Adversarial Regression & Production Hardening', () => 
     await expect(page.locator('main header')).toContainText('共 1 道错题');
 
     for (let rep = 0; rep < 3; rep++) {
+      const record = await nextReview();
+      await page.clock.setFixedTime(new Date(Date.parse(record[q1.id].nextReviewDate) + 1000));
       await page.goto(`${server.baseUrl}/module-python-basic/practice/${q1.slug}`);
       await waitForAppReady(page);
       await clickOptionByKey(page, q1.answer[0]);

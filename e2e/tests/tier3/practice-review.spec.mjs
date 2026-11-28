@@ -85,6 +85,55 @@ test('Legacy completed exams and mistakes populate the plan, skipped questions s
   await expect(page.getByRole('link').filter({ hasText: second.stem })).toHaveCount(0);
 });
 
+test('Repeated early corrections keep a mistake until three scheduled reviews succeed', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-04-10T06:00:00Z'));
+  const url = base + '/practice/' + first.slug;
+  const wrongKey = 'osg:' + slug + ':wrongs';
+  const readMistake = () => page.evaluate(([key, id]) => JSON.parse(localStorage.getItem(key))[id], [wrongKey, first.id]);
+  await page.goto(url);
+  await submit(page, first, false);
+  const original = await readMistake();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await page.reload();
+    await submit(page, first);
+  }
+  expect(await readMistake()).toMatchObject({ wrongCount: 1, repetitions: 0, nextReviewDate: original.nextReviewDate });
+  for (let review = 1; review <= 3; review++) {
+    const result = await saved(page, first);
+    await page.clock.setFixedTime(new Date(Date.parse(result.nextReviewDate) + 1000));
+    await page.reload();
+    await submit(page, first);
+    expect((await saved(page, first)).repetitions).toBe(review);
+    if (review < 3) expect((await readMistake()).repetitions).toBe(review);
+  }
+  expect(await readMistake()).toBeUndefined();
+  await page.goto(base + '/wrong');
+  await expect(page.getByRole('main')).toContainText('暂无错题记录');
+});
+
+test('A learner with two legacy scheduled reviews can master the question on the next due exam', async ({ page }) => {
+  const exam = discoverModuleFixtures(slug).exams[0];
+  const q = questions.find(item => item.id === exam.questionIds[0]);
+  await page.clock.setFixedTime(new Date('2026-04-10T06:00:00Z'));
+  await page.goto(base + '/wrong');
+  const wrongKey = 'osg:' + slug + ':wrongs';
+  await page.evaluate(([key, q]) => {
+    localStorage.setItem(key, JSON.stringify({ [q.id]: {
+      questionId: q.id, wrongCount: 2, lastAnswer: q.answer,
+      lastAt: '2026-04-04T05:00:00Z', interval: 6, repetitions: 2, easeFactor: 2.2,
+      nextReviewDate: '2026-04-10T05:00:00Z',
+    } }));
+  }, [wrongKey, q]);
+  await page.reload();
+  await page.goto(base + '/exams/' + exam.slug);
+  await clickOptionByKey(page, q.answer[0]);
+  await page.getByRole('button', { name: '提前交卷' }).click();
+  await expect(page.getByText('逐题评分与答题回顾')).toBeVisible();
+  expect(await saved(page, q)).toMatchObject({ repetitions: 3, interval: 13 });
+  await page.goto(base + '/wrong');
+  await expect(page.getByRole('main')).toContainText('暂无错题记录');
+});
+
 test('A full browser store is reported and pending practice is saved on the next successful submission', async ({ page }) => {
   await page.addInitScript(() => {
     const original = Storage.prototype.setItem;
