@@ -1,0 +1,27 @@
+name: Native Safari release check
+on: [push]
+permissions:
+  contents: read
+jobs:
+  safari:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build exact candidate sources
+        run: |
+          mkdir -p "$RUNNER_TEMP/site"
+          for repo in openskill-galaxy.github.io module-python-basic; do
+            git clone -q "https://github.com/openskill-galaxy/$repo.git" "$RUNNER_TEMP/$repo"
+            (cd "$RUNNER_TEMP/$repo" && git checkout -q "$(cat "$GITHUB_WORKSPACE/candidate/$repo.base")" && git apply "$GITHUB_WORKSPACE/candidate/$repo.patch" && npm ci && npm run build)
+            if [ "$repo" = openskill-galaxy.github.io ]; then cp -R "$RUNNER_TEMP/$repo/dist/." "$RUNNER_TEMP/site/"; else cp -R "$RUNNER_TEMP/$repo/dist" "$RUNNER_TEMP/site/$repo"; fi
+          done
+      - name: Exercise native Safari
+        run: |
+          sudo safaridriver --enable
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" -q install selenium
+          "$RUNNER_TEMP/venv/bin/python" candidate/check.py

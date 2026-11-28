@@ -1,0 +1,753 @@
+diff --git a/public/sw.js b/public/sw.js
+index 8c77609..7e167f7 100644
+--- a/public/sw.js
++++ b/public/sw.js
+@@ -42,18 +42,19 @@ self.addEventListener("fetch", (event) => {
+   const isAppRoute = request.mode === "navigate" && !path.includes(".") &&
+     (slug !== "portal" || /^(?:$|(?:modules|paths|about)(?:\/|$))/.test(path));
+ 
+-  const isChunk = path.startsWith("assets/");
+-  if (isAppRoute || isChunk || assetUrls.has(url.href)) {
++  if (isAppRoute || path.startsWith("assets/") || assetUrls.has(url.href)) {
+     event.respondWith((async () => {
+       const cached = await caches.match(isAppRoute ? shellUrl : request, { cacheName: CACHE_NAME });
+       if (cached) return cached;
+-      if (isChunk) {
+-        const previous = (await caches.keys()).find((key) => key !== CACHE_NAME &&
+-          key.startsWith(CACHE_PREFIX) && /^v\d+-[a-f0-9]{16}$/.test(key.slice(CACHE_PREFIX.length)));
+-        if (previous) {
+-          const chunk = await caches.match(request, { cacheName: previous });
+-          if (chunk) return chunk;
+-        }
++      // A new worker claims an already-open tab immediately. Keep every
++      // resource from one previous release available so its old JS cannot be
++      // paired with a missing or newer JSON document during the transition.
++      const previous = (await caches.keys()).find((key) => key !== CACHE_NAME &&
++        key.startsWith(CACHE_PREFIX) && /^v\d+-[a-f0-9]{16}$/.test(key.slice(CACHE_PREFIX.length)));
++      if (previous) {
++        const previousRequest = isAppRoute ? shellUrl : request;
++        const previousCached = await caches.match(previousRequest, { cacheName: previous });
++        if (previousCached) return previousCached;
+       }
+       return fetch(request);
+     })());
+diff --git a/src/components/ContentFeedback.tsx b/src/components/ContentFeedback.tsx
+index 4f1db21..5d6bbc7 100644
+--- a/src/components/ContentFeedback.tsx
++++ b/src/components/ContentFeedback.tsx
+@@ -38,7 +38,7 @@ export default function ContentFeedback({ module, item }: { module: ModuleMeta;
+   if (!href) return null;
+   return (
+     <a href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+-      className="print:hidden inline-flex items-center py-1 text-sm font-medium text-brand hover:underline"
++      className="feedback-link print:hidden inline-flex items-center py-1 text-sm font-medium text-brand hover:underline"
+       title="在 GitHub 打开反馈草稿">
+       {item ? labels[item.section] + "纠错" : "反馈模块问题"}
+     </a>
+diff --git a/src/components/Header.tsx b/src/components/Header.tsx
+index f0f55a4..ea73de8 100644
+--- a/src/components/Header.tsx
++++ b/src/components/Header.tsx
+@@ -248,7 +248,7 @@ export default function Header({ module, data }: { module: ModuleMeta; data: Mod
+             {showMobileMenu ? <IconClose size={17} /> : <IconMenu size={17} />}
+           </button>
+ 
+-          <Link to="/" className="flex items-center gap-2.5 font-bold transition hover:opacity-90 shrink-0 sm:min-w-0">
++          <Link to="/" aria-label={module.title + "首页"} className="flex min-h-11 min-w-11 justify-center items-center gap-2.5 font-bold transition hover:opacity-90 shrink-0 sm:min-w-0">
+             <span
+               className="inline-flex h-9 w-9 shrink-0 items-center justify-center brand-mark text-sm font-bold"
+               style={{ background: badgeColor.soft, color: badgeColor.fg }}
+@@ -356,7 +356,7 @@ export default function Header({ module, data }: { module: ModuleMeta; data: Mod
+                       end={item.end}
+                       onClick={() => setShowMobileMenu(false)}
+                       className={({ isActive }) =>
+-                        `px-3 py-2 rounded-xl text-xs font-semibold transition ${
++                        `mobile-nav-action px-3 py-2 rounded-xl text-xs font-semibold transition ${
+                           isActive
+                             ? "bg-accent-soft text-brand font-semibold"
+                             : "text-muted hover:text-body hover:bg-surface-2"
+@@ -381,7 +381,7 @@ export default function Header({ module, data }: { module: ModuleMeta; data: Mod
+                     setShowMobileMenu(false);
+                     setShowAppwrite(true);
+                   }}
+-                  className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-muted hover:text-body hover:bg-surface-2 text-left transition"
++                  className="mobile-nav-action flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-muted hover:text-body hover:bg-surface-2 text-left transition"
+                 >
+                   <IconCloud size={15} /> 云端同步
+                 </button>
+@@ -391,7 +391,7 @@ export default function Header({ module, data }: { module: ModuleMeta; data: Mod
+                     setShowMobileMenu(false);
+                     setShowAchievements(true);
+                   }}
+-                  className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-muted hover:text-body hover:bg-surface-2 text-left transition"
++                  className="mobile-nav-action flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-muted hover:text-body hover:bg-surface-2 text-left transition"
+                 >
+                   <IconTrophy size={15} /> 成就勋章墙
+                 </button>
+@@ -401,7 +401,7 @@ export default function Header({ module, data }: { module: ModuleMeta; data: Mod
+                     setShowMobileMenu(false);
+                     setShowExport(true);
+                   }}
+-                  className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-muted hover:text-body hover:bg-surface-2 text-left transition"
++                  className="mobile-nav-action flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-muted hover:text-body hover:bg-surface-2 text-left transition"
+                 >
+                   <IconDownload size={15} /> 数据导出
+                 </button>
+@@ -411,7 +411,7 @@ export default function Header({ module, data }: { module: ModuleMeta; data: Mod
+                     setShowMobileMenu(false);
+                     setShowBackup(true);
+                   }}
+-                  className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-muted hover:text-body hover:bg-surface-2 text-left transition"
++                  className="mobile-nav-action flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-muted hover:text-body hover:bg-surface-2 text-left transition"
+                 >
+                   <IconArchive size={15} /> JSON 备份
+                 </button>
+@@ -421,7 +421,7 @@ export default function Header({ module, data }: { module: ModuleMeta; data: Mod
+                     setShowMobileMenu(false);
+                     setShowShortcuts(true);
+                   }}
+-                  className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-muted hover:text-body hover:bg-surface-2 text-left transition"
++                  className="mobile-nav-action flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-muted hover:text-body hover:bg-surface-2 text-left transition"
+                 >
+                   <IconKeyboard size={15} /> 快捷键指南
+                 </button>
+diff --git a/src/components/LessonTOC.tsx b/src/components/LessonTOC.tsx
+index d01438e..f6eb872 100644
+--- a/src/components/LessonTOC.tsx
++++ b/src/components/LessonTOC.tsx
+@@ -1,4 +1,6 @@
+-import { useEffect, useState } from "react";
++import { useEffect, useMemo, useState } from "react";
++
++import { markdownHeading } from "../utils/markdown";
+ 
+ export interface TOCItem {
+   id: string;
+@@ -38,27 +40,21 @@ export function parseHeadings(markdown: string): TOCItem[] {
+       return;
+     }
+ 
+-    const match = line.match(/^(#{1,4})\s+(\S.*)$/);
+-    if (match) {
+-      const level = match[1].length;
+-      const text = match[2].replace(/[*_`]/g, "").trim();
+-      const id = `heading-${index}-${text.toLowerCase().replace(/[^\w\u4e00-\u9fa5]+/g, "-")}`;
+-      items.push({ id, level, text });
+-    }
++    const heading = markdownHeading(line, index);
++    if (heading) items.push(heading);
+   });
+   return items;
+ }
+ 
+ export default function LessonTOC({ content, omitTitle }: Props) {
+-  const [headings, setHeadings] = useState<TOCItem[]>([]);
+   const [activeId, setActiveId] = useState<string>("");
+   const [open, setOpen] = useState(false);
+ 
+-  useEffect(() => {
++  const headings = useMemo(() => {
+     const items = parseHeadings(content);
+     const firstLine = content.replace(/^\s+/, "").split(/\r?\n/, 1)[0];
+     const duplicate = firstLine.startsWith("# ") && items[0]?.text === omitTitle;
+-    setHeadings(duplicate ? items.slice(1) : items);
++    return duplicate ? items.slice(1) : items;
+   }, [content, omitTitle]);
+ 
+   useEffect(() => {
+diff --git a/src/components/PersonalNotes.tsx b/src/components/PersonalNotes.tsx
+index 742426d..918ee0f 100644
+--- a/src/components/PersonalNotes.tsx
++++ b/src/components/PersonalNotes.tsx
+@@ -11,16 +11,20 @@ export default function PersonalNotes({ targetType, targetId }: Props) {
+   const legacyKey = `openskill-note-${targetType}-${targetId}`;
+   const [note, setNote] = useState("");
+   const [saved, setSaved] = useState(false);
++  const [saveFailed, setSaveFailed] = useState(false);
+   const [isOpen, setIsOpen] = useState(false);
+ 
+   useEffect(() => {
+     const val = readRaw(storageKey, legacyKey);
+     setNote(val);
+-    if (val.trim()) setIsOpen(true);
++    setIsOpen(Boolean(val.trim()));
++    setSaveFailed(false);
++    setSaved(false);
+   }, [storageKey, legacyKey]);
+ 
+   function handleSave(text: string) {
+     setNote(text);
++    let didSave = false;
+     if (text === "") {
+       let hasLegacy = false;
+       try {
+@@ -29,15 +33,16 @@ export default function PersonalNotes({ targetType, targetId }: Props) {
+         hasLegacy = false;
+       }
+       if (hasLegacy) {
+-        writeRaw(storageKey, "");
++        didSave = writeRaw(storageKey, "");
+       } else {
+-        removeKey(storageKey);
++        didSave = removeKey(storageKey);
+       }
+     } else {
+-      writeRaw(storageKey, text);
++      didSave = writeRaw(storageKey, text);
+     }
+-    setSaved(true);
+-    setTimeout(() => setSaved(false), 2000);
++    setSaveFailed(!didSave);
++    setSaved(didSave);
++    if (didSave) setTimeout(() => setSaved(false), 2000);
+   }
+ 
+   return (
+@@ -46,33 +51,41 @@ export default function PersonalNotes({ targetType, targetId }: Props) {
+         <button
+           onClick={() => setIsOpen(!isOpen)}
+           type="button"
+-          className="text-xs font-bold text-body hover:text-brand flex items-center gap-2 transition-colors"
++          aria-expanded={isOpen}
++          className="note-toggle text-xs font-bold text-body hover:text-brand flex items-center gap-2 transition-colors"
+         >
+-          个人学习笔记与备忘心得 {note.trim() ? "• (已记笔记)" : ""}
++          <span aria-hidden="true">{isOpen ? "−" : "+"}</span>
++          个人学习笔记 {note.trim() && <span className="text-subtle font-normal">已有记录</span>}
+         </button>
+-        {saved && (
+-          <span className="text-[10px] text-emerald-700 dark:text-emerald-300 font-semibold animate-fade-in">
+-            ✓ 已保存
++        {(saved || saveFailed) && (
++          <span role="status" className={`text-[10px] font-semibold animate-fade-in ${saveFailed ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300"}`}>
++            {saveFailed ? "未保存到此浏览器" : "✓ 已保存"}
+           </span>
+         )}
++        {saveFailed && (
++          <button type="button" onClick={() => handleSave(note)} className="notes-inline-action text-[10px] text-brand-700 dark:text-brand-300 font-semibold hover:underline">
++            重试保存
++          </button>
++        )}
+       </div>
+ 
+       {isOpen && (
+         <div className="mt-3 space-y-2 animate-fade-in">
+           <textarea
+             value={note}
++            aria-label="个人学习笔记"
+             onChange={(e) => handleSave(e.target.value)}
+             placeholder="在此记录你的解题思路、重点误区或个人备忘..."
+             rows={3}
+             className="input text-xs leading-relaxed resize-y"
+           />
+           <div className="flex justify-between items-center text-[10px] text-subtle">
+-            <span>支持 Markdown 文本，自动存入本地与云端</span>
++            <span>输入后自动保存到此浏览器</span>
+             {note.trim() && (
+               <button
+                 type="button"
+                 onClick={() => handleSave("")}
+-                className="text-rose-700 dark:text-rose-400 hover:underline"
++                className="notes-inline-action text-rose-700 dark:text-rose-400 hover:underline"
+               >
+                 清空笔记
+               </button>
+diff --git a/src/components/PomodoroTimer.tsx b/src/components/PomodoroTimer.tsx
+index 1dbc484..55f8349 100644
+--- a/src/components/PomodoroTimer.tsx
++++ b/src/components/PomodoroTimer.tsx
+@@ -49,7 +49,7 @@ export default function PomodoroTimer() {
+       <button
+         onClick={() => setIsOpen(!isOpen)}
+         type="button"
+-        className={`btn-ghost text-xs flex items-center gap-1.5 h-9 px-2 sm:px-2.5 py-0 rounded-lg sm:rounded-full transition ${
++        className={`btn-ghost text-xs flex items-center gap-1.5 min-w-11 px-2 sm:px-2.5 py-0 rounded-lg sm:rounded-full transition ${
+           isRunning ? "border-accent/50 text-brand bg-accent-soft animate-pulse" : ""
+         }`}
+         title="番茄专注计时器"
+diff --git a/src/components/QuestionPlayer.tsx b/src/components/QuestionPlayer.tsx
+index ca835b7..d1df800 100644
+--- a/src/components/QuestionPlayer.tsx
++++ b/src/components/QuestionPlayer.tsx
+@@ -364,7 +364,7 @@ export default function QuestionPlayer({
+             const isAnswered = itemAns.some((v) => v.trim() !== "");
+             const itemJudged = !!judged[item.id];
+ 
+-            let btnClass = "flex h-9 w-9 items-center justify-center rounded-xl border text-xs font-bold transition-all duration-200 ";
++            let btnClass = "flex h-11 w-11 items-center justify-center rounded-xl border text-xs font-bold transition-all duration-200 ";
+ 
+             if (itemJudged && instant) {
+               const correct = isAnswerCorrect(item, itemAns);
+diff --git a/src/components/SpeechReader.tsx b/src/components/SpeechReader.tsx
+index 77123d2..23a598a 100644
+--- a/src/components/SpeechReader.tsx
++++ b/src/components/SpeechReader.tsx
+@@ -45,43 +45,29 @@ export default function SpeechReader({ text }: Props) {
+   }
+ 
+   return (
+-    <div className="inline-flex items-center gap-1.5 bg-surface-2 border border-line px-2.5 py-1 rounded-xl text-xs print:hidden">
++    <div className="inline-flex items-center bg-surface-2 border border-line rounded-xl text-xs print:hidden">
+       <button
+         onClick={handleToggleSpeech}
+         type="button"
+-        className={`font-semibold transition flex items-center gap-1 whitespace-nowrap ${
++        className={`min-h-11 px-3 font-semibold transition flex items-center gap-1 whitespace-nowrap ${
+           speaking ? "text-cyan-700 dark:text-cyan-300 animate-pulse font-bold" : "text-muted hover:text-body"
+         }`}
+         title="讲义语音朗读"
+       >
+-        <span>{speaking ? "⏸ 暂停朗读" : "语音朗读"}</span>
++        <span>{speaking ? "停止朗读" : "语音朗读"}</span>
+       </button>
+ 
+-      <div className="flex items-center gap-1 pl-1 border-l border-line text-[10px] text-subtle font-mono">
+-        <button
+-          type="button"
+-          onClick={() => handleRateChange(1.0)}
+-          className={`hover:text-body ${rate === 1.0 ? "text-cyan-700 dark:text-cyan-300 font-bold" : ""}`}
++      <label className="relative flex items-center">
++        <select
++          aria-label="朗读倍速"
++          value={rate}
++          onChange={(event) => handleRateChange(Number(event.target.value))}
++          className="h-11 appearance-none rounded-r-xl border-l border-line bg-surface-2 pl-2 pr-7 text-sm text-body"
+         >
+-          1x
+-        </button>
+-        <span>•</span>
+-        <button
+-          type="button"
+-          onClick={() => handleRateChange(1.25)}
+-          className={`hover:text-body ${rate === 1.25 ? "text-cyan-700 dark:text-cyan-300 font-bold" : ""}`}
+-        >
+-          1.25x
+-        </button>
+-        <span>•</span>
+-        <button
+-          type="button"
+-          onClick={() => handleRateChange(1.5)}
+-          className={`hover:text-body ${rate === 1.5 ? "text-cyan-700 dark:text-cyan-300 font-bold" : ""}`}
+-        >
+-          1.5x
+-        </button>
+-      </div>
++          {[1, 1.25, 1.5].map((speed) => <option key={speed} value={speed}>{speed} 倍速</option>)}
++        </select>
++        <span aria-hidden="true" className="pointer-events-none absolute right-2 text-muted">▾</span>
++      </label>
+     </div>
+   );
+ }
+diff --git a/src/store/useProgressStore.ts b/src/store/useProgressStore.ts
+index 0e4d076..8d16be4 100644
+--- a/src/store/useProgressStore.ts
++++ b/src/store/useProgressStore.ts
+@@ -1,4 +1,4 @@
+-import { clearPendingPracticeResults, readPracticeHistory, recordPracticeResult, type PracticeHistory } from "../utils/practiceReview";
++import { clearPendingPracticeResults, readPracticeHistory, recordPracticeResult, type PracticeHistory, type PracticeResult } from "../utils/practiceReview";
+ import { create } from "zustand";
+ import type {
+   ProgressRecord,
+@@ -8,7 +8,6 @@ import type {
+   Lesson,
+ } from "../types";
+ import { readJson, writeJson, nowIso, clearAll } from "../utils/storage";
+-import { calculateSM2 } from "../utils/srs";
+ 
+ interface ProgressState {
+   practiceHistory: PracticeHistory;
+@@ -37,46 +36,23 @@ function updateWrongQuestion(
+   wrongs: Record<string, WrongQuestionRecord>,
+   questionId: string,
+   userAnswer: string[],
+-  correct: boolean,
+-  at: string
++  result: PracticeResult
+ ) {
+   const prev = wrongs[questionId];
+-  if (correct) {
+-    if (prev) {
+-      // 答对：SM-2 推进复习间隔；连续答对达 3 次视为掌握，移出错题本
+-      const sm2 = calculateSM2(
+-        4,
+-        prev.interval ?? 0,
+-        prev.repetitions ?? 0,
+-        prev.easeFactor ?? 2.5
+-      );
+-      if (sm2.repetitions >= 3) {
+-        delete wrongs[questionId];
+-      } else {
+-        wrongs[questionId] = {
+-          ...prev,
+-          lastAnswer: userAnswer,
+-          lastAt: at,
+-          interval: sm2.interval,
+-          repetitions: sm2.repetitions,
+-          easeFactor: sm2.easeFactor,
+-          nextReviewDate: sm2.nextReviewDate,
+-        };
+-      }
+-    }
++  if (result.correct && !prev) return;
++  if (result.correct && result.repetitions >= 3) {
++    delete wrongs[questionId];
+     return;
+   }
+-  // 答错：重置重复次数，间隔回到 1 天
+-  const sm2 = calculateSM2(1, prev?.interval ?? 0, 0, prev?.easeFactor ?? 2.5);
+   wrongs[questionId] = {
+     questionId,
+-    wrongCount: (prev?.wrongCount || 0) + 1,
++    wrongCount: (prev?.wrongCount ?? 0) + (result.correct ? 0 : 1),
+     lastAnswer: userAnswer,
+-    lastAt: at,
+-    interval: sm2.interval,
+-    repetitions: sm2.repetitions,
+-    easeFactor: sm2.easeFactor,
+-    nextReviewDate: sm2.nextReviewDate,
++    lastAt: result.lastAt,
++    interval: result.interval,
++    repetitions: result.repetitions,
++    easeFactor: result.easeFactor,
++    nextReviewDate: result.nextReviewDate,
+   };
+ }
+ 
+@@ -147,9 +123,10 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
+     const wrongs = { ...get().wrongs };
+     if (!userAnswer.some((value) => value.trim())) return;
+     const history = get().practiceHistory;
+-    const result = recordPracticeResult(history, questionId, correct, nowIso());
+-    updateWrongQuestion(wrongs, questionId, userAnswer, correct, result.lastAt);
+-    if (wrongs[questionId]) wrongs[questionId].nextReviewDate = result.nextReviewDate;
++    const at = nowIso();
++    const result = recordPracticeResult(history, questionId, correct, at);
++    if (Date.parse(result.lastAt) > Date.parse(at)) return;
++    updateWrongQuestion(wrongs, questionId, userAnswer, result);
+     set({ wrongs, practiceHistory: { ...history, [questionId]: result } });
+     writeJson("wrongs", wrongs);
+   },
+@@ -177,8 +154,7 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
+         const result = recordPracticeResult(practiceHistory, detail.questionId, detail.correct, rec.finishedAt);
+         practiceHistory[detail.questionId] = result;
+         if (Date.parse(result.lastAt) > Date.parse(rec.finishedAt)) continue;
+-        updateWrongQuestion(wrongs, detail.questionId, detail.userAnswer, detail.correct, rec.finishedAt);
+-        if (wrongs[detail.questionId]) wrongs[detail.questionId].nextReviewDate = result.nextReviewDate;
++        updateWrongQuestion(wrongs, detail.questionId, detail.userAnswer, result);
+       }
+     }
+     set({ exams, wrongs, practiceHistory });
+diff --git a/src/styles/index.css b/src/styles/index.css
+index 6a94cc8..a8a0831 100644
+--- a/src/styles/index.css
++++ b/src/styles/index.css
+@@ -72,7 +72,7 @@ body {
+ 
+ ::selection {
+   background: var(--accent);
+-  color: #fff;
++  color: var(--accent-fg);
+ }
+ 
+ ::-webkit-scrollbar {
+@@ -141,6 +141,8 @@ body {
+     background: var(--accent);
+     color: var(--accent-fg);
+     box-shadow: var(--shadow-accent);
++    min-height: 2.75rem;
++    touch-action: manipulation;
+   }
+   .btn-primary:hover {
+     background: var(--accent-hover);
+@@ -150,6 +152,8 @@ body {
+     background: var(--surface);
+     color: var(--text);
+     border: 1px solid var(--border-strong);
++    min-height: 2.75rem;
++    touch-action: manipulation;
+   }
+   .btn-ghost:hover {
+     background: var(--surface-2);
+@@ -160,6 +164,8 @@ body {
+     background: rgba(244, 63, 94, 0.1);
+     color: #be123c;
+     border: 1px solid rgba(244, 63, 94, 0.25);
++    min-height: 2.75rem;
++    touch-action: manipulation;
+   }
+   .dark .btn-danger {
+     color: #fda4af;
+@@ -190,6 +196,7 @@ body {
+     background: var(--surface);
+     color: var(--text);
+     border: 1px solid var(--border-strong);
++    min-height: 2.75rem;
+   }
+   .input::placeholder {
+     color: var(--text-subtle);
+@@ -220,6 +227,8 @@ body {
+     background: var(--surface);
+     color: var(--text);
+     border: 1px solid var(--border-strong);
++    min-height: 2.75rem;
++    touch-action: manipulation;
+   }
+   .option-btn:hover {
+     border-color: var(--accent);
+@@ -262,6 +271,9 @@ body {
+     border: 1px solid var(--border);
+     background: var(--surface);
+     color: var(--text-muted);
++    min-width: 2.75rem;
++    min-height: 2.75rem;
++    touch-action: manipulation;
+   }
+   .icon-btn:hover {
+     background: var(--surface-2);
+@@ -270,14 +282,31 @@ body {
+   }
+ }
+ 
++.btn-primary:focus-visible,
++.btn-ghost:focus-visible,
++.btn-danger:focus-visible,
++.icon-btn:focus-visible,
++.option-btn:focus-visible {
++  outline: 2px solid var(--focus) !important;
++  outline-offset: 2px;
++  box-shadow: 0 0 0 4px var(--ring);
++}
++
++.note-toggle,
++.notes-inline-action,
++.feedback-link {
++  min-height: 2.75rem;
++  touch-action: manipulation;
++}
++
++.note-toggle,
++.notes-inline-action { display: inline-flex; align-items: center; }
++.note-toggle { padding-inline: .5rem; margin-inline: -.5rem; border-radius: .5rem; }
++.notes-inline-action { padding-inline: .35rem; margin-inline: -.35rem; }
++.mobile-nav-action { min-height: 2.75rem; touch-action: manipulation; }
++
+ /* Gradient text — used sparingly for hero */
+ .text-gradient { color: var(--accent-text); }
+-.dark .text-gradient {
+-  background: linear-gradient(135deg, #a5b4fc 0%, #c4b5fd 50%, #7dd3fc 100%);
+-  -webkit-background-clip: text;
+-  background-clip: text;
+-  -webkit-text-fill-color: transparent;
+-}
+ 
+ /* ---- Markdown prose ---- */
+ .prose-tight {
+@@ -464,7 +493,7 @@ text.fill-white\/70, text.fill-white\/60 { fill: var(--text-muted); }
+ .module-bar-inner { max-width: 1600px; }
+ .module-shell { width: 100%; max-width: 1600px; margin-inline: auto; }
+ .module-rail { width: clamp(10.5rem, 15vw, 13rem); background: var(--surface); }
+-.module-rail .nav-link { min-height: 2.25rem; }
++.module-rail .nav-link { min-height: 2.75rem; }
+ .module-rail .nav-link-active { box-shadow: inset 3px 0 var(--accent); }
+ .module-content { padding-block: clamp(1.5rem, 3vw, 3rem) 4rem; }
+ .module-home { display: grid; gap: clamp(1.65rem, 3.2vw, 2.8rem); }
+@@ -551,7 +580,7 @@ text.fill-white\/70, text.fill-white\/60 { fill: var(--text-muted); }
+ .reader-heading > p { max-width: 48rem; line-height: 1.7; }
+ .reader-actions { padding-top: .3rem; }
+ .reader-tools { padding-block: .2rem; }
+-.reader-tools .btn-ghost { background: transparent; min-height: 2rem; }
++.reader-tools .btn-ghost { background: transparent; min-height: 2.75rem; }
+ .reader-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(10rem, 13.5rem); gap: 1.3rem; align-items: start; }
+ .reader-paper {
+   grid-column: 1;
+@@ -567,7 +596,7 @@ text.fill-white\/70, text.fill-white\/60 { fill: var(--text-muted); }
+ .reader-toc { position: sticky; top: 5.5rem; grid-column: 2; grid-row: 1; min-width: 0; border-inline-start: 1px solid var(--border-strong); padding-inline-start: .9rem; }
+ .reader-toc-title { font-size: .85rem; font-weight: 730; margin-bottom: .45rem; }
+ .reader-toc nav { overflow-y: auto; max-height: 68vh; }
+-.reader-toc button { overflow-wrap: anywhere; }
++.reader-toc button { overflow-wrap: anywhere; min-height: 2.5rem; touch-action: manipulation; }
+ .reader-toc-toggle { display: none; }
+ 
+ @media (max-width: 1023px) {
+@@ -576,7 +605,7 @@ text.fill-white\/70, text.fill-white\/60 { fill: var(--text-muted); }
+   .reader-paper { grid-row: auto; }
+   .reader-toc-title, .reader-toc nav[data-expanded=false] { display: none; }
+   .reader-toc nav { border-top: 1px solid var(--border); padding-block: .4rem; }
+-  .reader-toc-toggle { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; min-height: 2.55rem; text-align: left; font-size: .85rem; font-weight: 700; }
++  .reader-toc-toggle { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; min-height: 2.75rem; text-align: left; font-size: .85rem; font-weight: 700; touch-action: manipulation; }
+ }
+ @media (max-width: 680px) {
+   .module-landing, .work-list { grid-template-columns: minmax(0, 1fr); }
+diff --git a/src/utils/markdown.tsx b/src/utils/markdown.tsx
+index b3e9bee..017ec46 100644
+--- a/src/utils/markdown.tsx
++++ b/src/utils/markdown.tsx
+@@ -12,20 +12,39 @@ function escapeHtml(s: string): string {
+     .replace(/'/g, "&#39;");
+ }
+ 
+-function inline(s: string): string {
+-  let out = escapeHtml(s);
+-  // 行内代码 `code`
+-  out = out.replace(/`([^`]+)`/g, "<code>$1</code>");
+-  // 加粗 **text**
+-  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+-  // 斜体 *text*
+-  out = out.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
+-  // 链接 [text](url) — 仅允许 http/https，且已转义引号防属性注入 XSS
+-  out = out.replace(
+-    /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,
+-    '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-brand-600 dark:text-brand-300 hover:underline">$1</a>'
+-  );
+-  return out;
++// Match code as a single token so operators inside it remain literal, including inside bold text.
++const INLINE_TOKEN = /`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\*\*((?:`[^`]+`|[^*`])+)\*\*|\*(?!\*)([^*]+)\*(?!\*)/g;
++
++function inline(source: string, plain = false): string {
++  const literal = plain ? (s: string) => s : escapeHtml;
++  let result = "";
++  let offset = 0;
++  for (const match of source.matchAll(INLINE_TOKEN)) {
++    const [token, code, label, url, bold, emphasis] = match;
++    result += literal(source.slice(offset, match.index));
++    if (code !== undefined) {
++      result += plain ? code : `<code>${escapeHtml(code)}</code>`;
++    } else {
++      const content = inline(label ?? bold ?? emphasis, plain);
++      if (plain) result += content;
++      else if (url) result += `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="text-brand-600 dark:text-brand-300 hover:underline">${content}</a>`;
++      else if (bold !== undefined) result += `<strong>${content}</strong>`;
++      else result += `<em>${content}</em>`;
++    }
++    offset = match.index! + token.length;
++  }
++  return result + literal(source.slice(offset));
++}
++
++const HEADING_RE = /^(#{1,4})\s+(\S.*)$/;
++
++export function markdownHeading(line: string, index: number) {
++  const match = HEADING_RE.exec(line);
++  if (!match) return null;
++  const source = match[2];
++  // Keep existing fragment identifiers when improving the visible heading text.
++  const slug = source.replace(/[*_`]/g, "").trim().toLowerCase().replace(/[^\w\u4e00-\u9fa5]+/g, "-");
++  return { id: `heading-${index}-${slug}`, level: match[1].length, text: inline(source, true).trim(), source };
+ }
+ 
+ const CALLOUT_STYLES: Record<string, { label: string; cls: string }> = {
+@@ -94,8 +113,6 @@ function splitTableRow(line: string): string[] {
+     .map((c) => c.trim());
+ }
+ 
+-const HEADING_RE = /^(#{1,4})\s+(\S.*)$/;
+-
+ export function renderMarkdown(md: string, omitTitle?: string): React.ReactNode {
+   if (!md) return null;
+   const lines = md.replace(/\r\n?/g, "\n").split("\n");
+@@ -185,17 +202,15 @@ export function renderMarkdown(md: string, omitTitle?: string): React.ReactNode
+     }
+ 
+     // 标题 H1-H4
+-    const h = HEADING_RE.exec(line);
+-    if (h) {
+-      const level = h[1].length;
+-      const cleanText = h[2].replace(/[*_`]/g, "").trim();
++    const heading = markdownHeading(line, i);
++    if (heading) {
++      const { level, id: headingId } = heading;
+       // A lesson already renders its title in the page heading.
+-      if (omitTitle === cleanText && h[1].length === 1 && !lines.slice(0, i).some((line) => line.trim())) {
++      if (omitTitle === heading.text && level === 1 && !lines.slice(0, i).some((line) => line.trim())) {
+         i++;
+         continue;
+       }
+-      const headingId = `heading-${i}-${cleanText.toLowerCase().replace(/[^\w\u4e00-\u9fa5]+/g, "-")}`;
+-      const content = inline(h[2]);
++      const content = inline(heading.source);
+       if (level <= 2) push(<h2 id={headingId} dangerouslySetInnerHTML={{ __html: content }} />);
+       else if (level === 3) push(<h3 id={headingId} dangerouslySetInnerHTML={{ __html: content }} />);
+       else push(<h4 id={headingId} className="text-sm font-semibold mt-4 mb-1" dangerouslySetInnerHTML={{ __html: content }} />);
+diff --git a/src/utils/practiceReview.ts b/src/utils/practiceReview.ts
+index db22395..7f57ff1 100644
+--- a/src/utils/practiceReview.ts
++++ b/src/utils/practiceReview.ts
+@@ -59,11 +59,17 @@ export function readPracticeHistory(exams: ExamRecord[], wrongs: Record<string,
+   }
+   for (const item of Object.values(wrongs)) {
+     const prev = history[item.questionId];
+-    if (!Number.isFinite(Date.parse(item.lastAt)) || (prev && Date.parse(prev.lastAt) >= Date.parse(item.lastAt))) continue;
+-    const inferred = schedule(undefined, (item.repetitions ?? 0) > 0, item.lastAt);
++    if (!Number.isFinite(Date.parse(item.lastAt)) || (prev && Date.parse(prev.lastAt) > Date.parse(item.lastAt))) continue;
++    const inferred = prev?.lastAt === item.lastAt ? prev : schedule(undefined, (item.repetitions ?? 0) > 0, item.lastAt);
+     // A legacy mistake without a scheduled follow-up was immediately available for review.
+-    history[item.questionId] = { ...inferred, nextReviewDate: item.nextReviewDate && Number.isFinite(Date.parse(item.nextReviewDate))
+-      ? item.nextReviewDate : item.lastAt };
++    const { interval, repetitions, easeFactor, nextReviewDate } = item;
++    history[item.questionId] = {
++      ...inferred,
++      interval: typeof interval === "number" && Number.isInteger(interval) && interval >= 1 && interval <= 365 ? interval : inferred.interval,
++      repetitions: typeof repetitions === "number" && Number.isSafeInteger(repetitions) && repetitions >= 0 ? repetitions : inferred.repetitions,
++      easeFactor: typeof easeFactor === "number" && easeFactor >= 1.3 && easeFactor <= 4 ? easeFactor : inferred.easeFactor,
++      nextReviewDate: nextReviewDate && Number.isFinite(Date.parse(nextReviewDate)) ? nextReviewDate : prev?.lastAt === item.lastAt ? inferred.nextReviewDate : item.lastAt,
++    };
+   }
+   try {
+     const prefix = STORAGE_PREFIX + resultPrefix;
+diff --git a/src/utils/storage.ts b/src/utils/storage.ts
+index 3d6c8fc..7620228 100644
+--- a/src/utils/storage.ts
++++ b/src/utils/storage.ts
+@@ -81,19 +81,21 @@ export function readRaw(key: string, legacyExactKey?: string): string {
+   }
+ }
+ 
+-export function writeRaw(key: string, value: string): void {
++export function writeRaw(key: string, value: string): boolean {
+   try {
+     localStorage.setItem(STORAGE_PREFIX + key, value);
++    return true;
+   } catch {
+-    /* 存储满或被禁用时静默 */
++    return false;
+   }
+ }
+ 
+-export function removeKey(key: string): void {
++export function removeKey(key: string): boolean {
+   try {
+     localStorage.removeItem(STORAGE_PREFIX + key);
++    return true;
+   } catch {
+-    /* ignore */
++    return false;
+   }
+ }
+ 
+diff --git a/vite.config.ts b/vite.config.ts
+index 55cb1c5..e7b480f 100644
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -17,7 +17,20 @@ export default defineConfig({
+         const published = (dir: string) => readdirSync(join(out, dir))
+           .filter((name) => name.endsWith(".json"))
+           .map((name) => dir + "/" + name);
+-        const files = [...Object.keys(bundle), ...published("data"), "manifest.json", "favicon.svg"].sort();
++        // Include ordinary public assets in the shell cache. Runtime bundles are
++        // deliberately excluded because Python and SQLite cache them on demand
++        // after the learner first opens an executable exercise.
++        const publicFiles = (dir: string, prefix = ""): string[] => readdirSync(join(out, dir), { withFileTypes: true })
++          .flatMap((entry) => {
++            const relative = prefix + entry.name;
++            if (entry.isDirectory()) {
++              if (relative.endsWith("-runtime")) return [];
++              return publicFiles(join(dir, entry.name), relative + "/");
++            }
++            if (relative === "sw.js" || relative.startsWith("data/")) return [];
++            return [relative];
++          });
++        const files = [...new Set([...Object.keys(bundle), ...published("data"), ...publicFiles(".")])].sort();
+         const file = (name: string) => readFileSync(join(out, name));
+         const worker = file("sw.js").toString();
+         const hash = createHash("sha256").update(worker);
