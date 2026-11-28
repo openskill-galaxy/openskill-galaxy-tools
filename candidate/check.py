@@ -33,9 +33,8 @@ with webdriver.Safari() as d:
         if note.get_attribute('aria-expanded')=='false': note.click()
         editor=element('textarea[aria-label="个人学习笔记"]')
         if width==680: assert editor.get_property('value')=='Safari QA'
-        editor.click()
-        editor.send_keys(Keys.COMMAND,'a')
-        editor.send_keys(Keys.BACKSPACE)
+        if editor.get_property('value'):
+            d.find_element(By.XPATH,"//button[normalize-space()='清空笔记']").click()
         wait.until(lambda _: editor.get_property('value')=='')
         editor.send_keys('Safari QA')
         assert editor.get_property('value')=='Safari QA',repr(editor.get_property('value'))
