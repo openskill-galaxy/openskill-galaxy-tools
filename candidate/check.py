@@ -32,7 +32,11 @@ with webdriver.Safari() as d:
         note=element('.note-toggle')
         if note.get_attribute('aria-expanded')=='false': note.click()
         editor=element('textarea[aria-label="个人学习笔记"]')
-        editor.clear()
+        if width==680: assert editor.get_property('value')=='Safari QA'
+        editor.click()
+        editor.send_keys(Keys.COMMAND,'a')
+        editor.send_keys(Keys.BACKSPACE)
+        wait.until(lambda _: editor.get_property('value')=='')
         editor.send_keys('Safari QA')
-        assert editor.get_attribute('value')=='Safari QA'
+        assert editor.get_property('value')=='Safari QA',repr(editor.get_property('value'))
         print('Verified portal search, lesson controls and note entry at viewport', d.execute_script('return innerWidth'),flush=True)
